@@ -900,7 +900,7 @@ E2E：树节点新增/编辑/删除约束；员工调岗申请审批前后状态
 - 1.1.0 新增顶层 `dictionaries[]`，字典具有稳定 `id`、唯一 `code`、名称、正整数 `version`、`list/tree` 类型和层级 `items[]`；每个项以 `value` 标识，以 locale-keyed `labels` 提供展示文本，树节点可包含 children。
 - 表单字段通过 `dictionaryRef: { dictionaryId, version }` 引用字典的不可变版本。引用必须存在且版本匹配；1.0.0 不允许声明该引用。
 - 浏览器校验器兼容 1.0.0/1.1.0；只有 1.1.0 强制要求 dictionaries 并执行字典 ID/code 唯一、版本、类型、节点结构及表单引用检查。它仍是子集校验器，不替代完整 JSON Schema 2020-12 服务端校验。
-- 原型提交时将本地字典映射为 AppSpec 1.1.0 的 locale labels，当前演示版本固定为 1；若表单绑定字典但 AppSpec 仍为 1.0.0，则阻止提交，要求显式迁移。不得将本地 Store 字典版本 1 误认为已实现持久化版本仓库。
+- 原型提交时将本地字典映射为 AppSpec 1.1.0 的 locale labels；本地字典支持版本递增和最近 30 个快照，表单字段记录 dictCode + dictVersion，运行预览按绑定版本读取快照。AppSpec 仅写入当前规范字典版本；引用版本不匹配时校验失败，必须由用户显式同步后再提交。localStorage 快照不等同于服务端不可变版本仓库。
 - 新增 `openailcap-prototype/public/js/app-spec-migrations.js`：提供显式、非破坏性的 1.0.0→1.1.0 迁移预览；接收调用方提供的本地字典快照，按 `dictCode` 精确匹配并转换为 `dictionaryRef`，校验表单 `modelRef`/字段引用；未知/重复字典 code、外部字典来源和引用不完整时失败关闭。预览返回迁移副本、错误和变更路径，不写 Store、不自动保存；1.1.0 输入按幂等 no-op 处理。调用方必须在展示差异并取得用户确认后自行持久化。该迁移器仅覆盖当前已定义字段，不是通用 schema migration framework，也不实现版本回滚、服务端字典仓库或事务。
 
 ## M04 表单设计（路由 form）
@@ -929,4 +929,49 @@ E2E：树节点新增/编辑/删除约束；员工调岗申请审批前后状态
 - 校验失败时显示字段级错误；成功后明确标注 LOCAL DEMO，数据只保存在当前浏览器。条件表达式仅支持单字段与数字/字符串常量的比较，不执行任意 JS。
 - 新增：字段属性可引用本地数据字典；下拉、单选、复选在绑定字典后渲染原生选择控件，树形字典按层级展平显示；复选提交为值数组。该引用目前保存在原型表单字段 `dictCode`，依赖浏览器 Store 字典，不代表 AppSpec 1.0.0 已纳入字典规范或生产字典服务。\n- 新增本地提交门禁：点击“校验并提交 AppSpec”时，按表单 modelRef 校验模型存在性、字段 key 唯一性、字段引用存在性及基础控件类型兼容性；通过后将表单映射写入浏览器 Store 中对应 AppSpec，并调用当前浏览器子集校验器。缺少 AppSpec 或引用校验失败时阻止写入。该流程仍是 LOCAL DEMO，不替代服务端 JSON Schema 2020-12 与语义校验。\n- 明确限制：未绑定字典的下拉/单选/多选仍为文本输入占位；唯一性规则、复杂联动、字段级权限、真实 API 提交、服务端校验及生产审计未实现；多语言内容部分硬编码，AI 翻译仅模拟；跨模型同名字段的自动消歧、完整类型映射、通用 AppSpec 1.0.0→1.1.0 迁移器、字典版本编辑/发布/回滚及服务端引用完整性校验仍未完成。
 - 验收状态：D1；P1 本地规则与提交交互增强；新增 Node 测试覆盖规则边界、条件表达式安全拒绝和资源加载顺序；I1/V1/S1 未证明。
+
+
+
+## M09 基础配置中心—数据字典管理详细设计（2026-12-01）
+
+### 领域对象与状态
+
+- Dictionary：id、code、name、type（list/tree）、category、description、status（on/off）、version、items、history、createdAt、updatedAt、updatedBy。
+- DictionaryItem：v、zh、en、sort、status、isDefault、可选 children。映射到 AppSpec 1.1.0 时仅输出 value、labels 和 children。
+- DictionaryVersionSnapshot：version、code/name/type、items、note、updatedAt。快照只追加，不原位覆盖；历史恢复生成新版本。
+- 字典状态为启用/停用；字典项状态为启用/停用。停用字典不进入新的 AppSpec 字典快照，停用字典项不进入导出的 items。
+
+### 主流程与校验规则
+
+1. 字典新建时生成稳定 ID 和初始版本 1；编辑元信息或字典项时，先完成校验，再递增版本并保存快照。
+2. 编码必须符合 ^[A-Za-z][A-Za-z0-9_]{1,63}$，且在字典库中唯一。已存在引用时不允许直接修改编码。
+3. 字典项 value 在当前字典所有层级内唯一；至少填写中文或英文标签；排序号为数值；列表字典不允许 children；树形字典允许多级 children。
+4. 每个字典最多一个默认项。停用默认项时清除默认标记；停用父节点时不将其子树写入新 AppSpec 快照。
+5. 删除字典前统计表单字段、数据模型字段和 AppSpec 字段引用；存在引用时拒绝删除并返回引用清单。删除树节点时必须确认同时删除其子树。
+6. 导入采用全量预校验：任一字典编码重复、字典项 value 重复或结构错误时整批拒绝，不产生部分写入。导出按 AppSpec 1.1.0 结构输出，不夹带原型私有字段。
+7. 表单字段本地绑定保存 dictCode 与 dictVersion；运行预览读取对应历史快照。写入 AppSpec 时通过 dictionaryRef:{dictionaryId,version} 引用，且必须与同一 AppSpec 中字典版本一致。
+
+### 权限、审计与目标 API
+
+生产权限动作：dictionary:read/create/update/delete/import/export/enable/disable/version:read/version:restore/reference:read。审计事件至少包括 dictionary.created/updated/deleted/enabled/disabled/imported/exported/version.created/version.restored/item.created/item.updated/item.deleted/item.reordered/item.status.changed。生产 API 目标为：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | /api/v1/dictionaries | 按租户、应用、分类、类型、状态分页检索 |
+| POST | /api/v1/dictionaries | 创建字典及初始版本 |
+| GET | /api/v1/dictionaries/{id}/versions/{version} | 读取不可变版本快照 |
+| PUT | /api/v1/dictionaries/{id} | If-Match 并发控制下更新元信息/创建新版本 |
+| POST | /api/v1/dictionaries/{id}/items | 新增字典项并创建新版本 |
+| POST | /api/v1/dictionaries/import | 校验后事务导入 |
+| GET | /api/v1/dictionaries/export | 导出规范化 JSON |
+| GET | /api/v1/dictionaries/{id}/references | 查询表单/模型/AppSpec 引用 |
+
+上述 API 是生产目标契约，不是当前可调用接口。服务端必须执行认证、租户/应用范围授权、对象级权限、输入 DTO、引用完整性、并发版本和审计；原型没有这些生产服务。
+
+### 当前原型与验收
+
+- 原型入口：settings 路由 → 基础配置 → 数据字典；脚本 settings.js + dictionary-management.js；样式 workbench-redesign.css；状态存储 Store.dicts。
+- 已覆盖：字典 CRUD/复制/启停、字典项 CRUD/树形子级/排序/批量操作、检索过滤、引用清单、版本快照/恢复为新版本、JSON 导入导出、表单版本绑定及 AppSpec 1.1.0 规范映射。
+- 自动化测试覆盖：历史数据归一化、版本快照不可变、编码和值唯一性、列表/树形约束、规范导出字段白名单、多语言标签、引用统计和页面入口。
+- 验收状态：D1；P1 为浏览器本地交互；I1/V1/S1 未证明。当前本地 history 不等同于生产不可变版本仓库；localStorage 引用统计不等同于服务端全量引用检查；AppSpec 1.1.0 不含租户/应用 scope 和字典停用状态，生产扩展必须通过后续 schemaVersion 演进，不得塞入未声明字段。
 
