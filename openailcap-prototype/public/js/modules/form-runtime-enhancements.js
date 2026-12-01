@@ -54,12 +54,26 @@
       (rules.length?rules.map(r=>'<div class="item flex"><span class="tag tag-blue">'+esc(ruleLabel(r))+'</span><span class="muted">'+esc(r.value||r.message||'')+'</span><button class="btn btn-sm btn-danger" data-remove-rule="'+esc(r.id||'')+'">移除</button></div>').join(''):'<div class="muted">暂无规则</div>')+
       '</div><button type="button" class="btn btn-sm mt10" id="addFormRule">＋ 添加校验规则</button>';
     panel.appendChild(section);
-    const dictionaries=Store.get('dicts')||[];
+    const dictionaries=(Store.get('dicts')||[]).filter(d=>d.status!=='off'||d.code===field.dictCode);
+    const currentDictionary=dictionaries.find(d=>d.code===field.dictCode);
+    const currentVersion=Number(currentDictionary?.version||1);
+    const selectedVersion=Number(field.dictVersion||currentVersion);
     const dictSection=document.createElement('section');dictSection.className='form-item';
-    dictSection.innerHTML='<label>选项数据字典（本地）</label><select class="input" id="formDictionaryRef"><option value="">不绑定字典</option>'+dictionaries.map(d=>'<option value="'+esc(d.code)+'" '+(field.dictCode===d.code?'selected':'')+'>'+esc(d.name)+' · '+esc(d.code)+'</option>').join('')+'</select><div class="help">仅对下拉、单选、复选组件生效；引用当前浏览器字典数据。</div>';
+    dictSection.innerHTML='<label>选项数据字典（本地）</label><select class="input" id="formDictionaryRef"><option value="">不绑定字典</option>'+dictionaries.map(d=>'<option value="'+esc(d.code)+'" '+(field.dictCode===d.code?'selected':'')+'>'+esc(d.name)+' · '+esc(d.code)+' · v'+Number(d.version||1)+'</option>').join('')+'</select><div class="help">引用当前浏览器字典库；字段会记录所选字典版本，预览按绑定版本读取快照。</div>'+
+      (currentDictionary?'<div class="help">当前绑定版本：v'+selectedVersion+'；字典最新版本：v'+currentVersion+'</div>':'');
+    if(currentDictionary&&selectedVersion!==currentVersion)dictSection.innerHTML+='<button type="button" class="btn btn-sm mt10" id="syncDictionaryVersion">同步到最新版本 v'+currentVersion+'</button>';
     panel.appendChild(dictSection);
     dictSection.querySelector('#formDictionaryRef').addEventListener('change',event=>{
-      field.dictCode=event.target.value||undefined;Store.save();if(this.capture)this.capture();UI.toast('字典引用已保存到本地表单');
+      const selected=dictionaries.find(d=>d.code===event.target.value);
+      field.dictCode=selected?selected.code:undefined;
+      field.dictVersion=selected?Number(selected.version||1):undefined;
+      Store.save();if(this.capture)this.capture();UI.toast('字典引用及版本已保存到本地表单');
+    });
+    const syncDictionaryVersion=dictSection.querySelector('#syncDictionaryVersion');
+    if(syncDictionaryVersion)syncDictionaryVersion.addEventListener('click',()=>{
+      field.dictVersion=currentVersion;Store.save();if(this.capture)this.capture();
+      dictSection.querySelector('.help').textContent='已同步到字典最新版本 v'+currentVersion+'。保存 AppSpec 时将校验版本引用。';
+      syncDictionaryVersion.remove();UI.toast('字典引用已同步到最新版本');
     });
     section.querySelector('#addFormRule').addEventListener('click',()=>this.addRule());
     section.querySelectorAll('[data-remove-rule]').forEach(b=>b.addEventListener('click',()=>this.removeRule(b.dataset.removeRule)));
@@ -104,11 +118,14 @@
       const required=f.req?' <span class="req">*</span>':'';
       let input='';
       const dict=(Store.get('dicts')||[]).find(d=>d.code===f.dictCode);
-      const flatten=(items,prefix='')=>(items||[]).flatMap(item=>{
-        const label=prefix+item.zh;
+      const dictVersion=Number(f.dictVersion||dict?.version||1);
+      const dictSnapshot=dict?.history?.find(entry=>Number(entry.version)===dictVersion);
+      const flatten=(items,prefix='')=>(items||[]).filter(item=>item.status!=='off').flatMap(item=>{
+        const itemLabel=item.zh||item.en||String(item.v);
+        const label=prefix+itemLabel;
         return [{v:item.v,label}].concat(flatten(item.children||[],label+' / '));
       });
-      const options=dict?flatten(dict.items):[];
+      const options=dict?flatten(dictSnapshot?.items||dict.items):[];
       if(f.type==='textarea')input='<textarea class="input" data-submit-field="'+esc(f.field)+'"></textarea>';
       else if(f.type==='select')input=options.length?'<select class="input" data-submit-field="'+esc(f.field)+'"><option value="">请选择</option>'+options.map(o=>'<option value="'+esc(o.v)+'">'+esc(o.label)+'</option>').join('')+'</select>':'<input class="input" data-submit-field="'+esc(f.field)+'" placeholder="未绑定字典，请输入选项值">';
       else if(f.type==='radio')input=options.length?'<div class="btn-row wrap">'+options.map(o=>'<label class="item"><input type="radio" name="radio_'+esc(f.field)+'" data-submit-field="'+esc(f.field)+'" value="'+esc(o.v)+'"> '+esc(o.label)+'</label>').join('')+'</div>':'<input class="input" data-submit-field="'+esc(f.field)+'" placeholder="未绑定字典，请输入选项值">';
@@ -181,12 +198,12 @@
     const specForm={id:form.id,appId:form.appId,name:form.name,fields:form.fields.map(f=>{
       const dictionary=f.dictCode?(Store.get('dicts')||[]).find(d=>d.code===f.dictCode):null;
       return {id:f.id,label:f.label,field:f.field,type:f.type,req:!!f.req,span:f.span,rules:f.rules||[],
-        ...(dictionary?{dictionaryRef:{dictionaryId:dictionary.id,version:1}}:{})};
+        ...(dictionary?{dictionaryRef:{dictionaryId:dictionary.id,version:Number(f.dictVersion||dictionary.version||1)}}:{})};
     })};
     const next=JSON.parse(JSON.stringify(spec));
     if(next.schemaVersion==='1.1.0'){
-      const normalizeItems=items=>(items||[]).map(item=>({value:item.v,labels:{'zh-CN':item.zh||item.en||String(item.v),'en-US':item.en||item.zh||String(item.v)},...(item.children?{children:normalizeItems(item.children)}:{})}));
-      next.dictionaries=(Store.get('dicts')||[]).map(d=>({id:d.id,code:d.code,name:d.name,version:1,type:d.type==='tree'?'tree':'list',items:normalizeItems(d.items)}));
+      const normalizeItems=items=>(items||[]).filter(item=>item.status!=='off').map(item=>({value:item.v,labels:{'zh-CN':item.zh||item.en||String(item.v),'en-US':item.en||item.zh||String(item.v)},...(item.children&&item.children.length?{children:normalizeItems(item.children)}:{})}));
+      next.dictionaries=globalThis.DictionaryM?DictionaryM.toAppSpec():(Store.get('dicts')||[]).filter(d=>d.status!=='off').map(d=>({id:d.id,code:d.code,name:d.name,version:Number(d.version||1),type:d.type==='tree'?'tree':'list',items:normalizeItems(d.items)}));
     }
     next.forms=next.forms||[];
     const index=next.forms.findIndex(f=>f.id===form.id);
