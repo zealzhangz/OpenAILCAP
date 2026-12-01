@@ -500,9 +500,9 @@
       let parsed;
       try { parsed = JSON.parse(UI.collectForm().json || ''); }
       catch (error) { return UI.toast('JSON 格式错误：' + error.message, 'warn'); }
+      if (!parsed || typeof parsed !== 'object') return UI.toast('JSON 根节点必须是对象或数组', 'warn');
       const incoming = Array.isArray(parsed) ? parsed : Array.isArray(parsed.dictionaries) ? parsed.dictionaries :
         Array.isArray(parsed.dicts) ? parsed.dicts : [parsed];
-      if (!parsed || typeof parsed !== 'object') return UI.toast('JSON 根节点必须是对象或数组', 'warn');
       if (!incoming.length) return UI.toast('没有可导入的字典', 'warn');
       const list = dictionaries();
       const pending = incoming.map(raw => ({
