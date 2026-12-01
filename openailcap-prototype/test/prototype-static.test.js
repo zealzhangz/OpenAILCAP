@@ -121,7 +121,7 @@ test('M04 promotes local dictionary bindings into versioned AppSpec references o
   assert.ok(source.includes("spec.schemaVersion!=='1.1.0'"));
   assert.ok(source.includes('dictionaryRef:{dictionaryId:dictionary.id,version:Number(f.dictVersion||dictionary.version||1)}'));
   assert.ok(source.includes('globalThis.DictionaryM?DictionaryM.toAppSpec()'));
-  assert.ok(source.includes("labels:{'zh-CN':item.zh||item.en||String(item.v),'en-US':item.en||item.zh||String(item.v)}'));
+  assert.ok(source.includes("labels:{'zh-CN':item.zh||item.en||String(item.v),'en-US':item.en||item.zh||String(item.v)}"));
   assert.ok(source.includes('const dictVersion=Number(f.dictVersion||dict?.version||1)'));
 });
 

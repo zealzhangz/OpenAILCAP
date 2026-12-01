@@ -60,7 +60,7 @@ test('dictionary validation rejects duplicate codes, duplicate values and invali
   assert.ok(api.validateDictionary(candidate, [{ id: 'd1', code: 'status' }]).some(message => message.includes('编码已存在')));
   candidate.code = 'status2';
   candidate.items.push({ v: 'a', zh: '乙' });
-  assert.ok(api.validateDictionary(candidate, []).some(message => message.includes('字典值重复')));
+  assert.ok(api.validateDictionary(candidate, []).some(message => message.includes('字典项值重复')));
   candidate.items = [{ v: 'a', zh: '甲', children: [{ v: 'b', zh: '乙' }] }];
   assert.ok(api.validateDictionary(candidate, []).some(message => message.includes('列表字典不能包含子级')));
 });
