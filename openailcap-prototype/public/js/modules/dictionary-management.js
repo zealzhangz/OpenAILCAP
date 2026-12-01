@@ -6,7 +6,7 @@
   const clone = value => JSON.parse(JSON.stringify(value));
   const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
   let idSequence = 0;
-  const state = { selectedId: null, activeTab: 'items', view: 'table', selectedPaths: [], dictQuery: '', dictType: 'all', itemQuery: '', itemStatus: 'all' };
+  const state = { selectedId: null, activeTab: 'items', view: 'tree', selectedPaths: [], dictQuery: '', dictType: 'all', itemQuery: '', itemStatus: 'all' };
   const dictionaries = () => Store.get('dicts') || [];
 
   const walkItems = (items, visitor, path) => (items || []).forEach((item, index) => {
@@ -179,7 +179,7 @@
       return '<tr class="dict-row" data-search="' + esc((item.v + ' ' + item.zh + ' ' + item.en + ' ' + row.parentName).toLowerCase()) +
         '" data-status="' + (item.status || 'on') + '"><td><input type="checkbox" data-item-select="' + esc(path) +
         '" ' + checked + ' aria-label="选择 ' + esc(label) + '"></td><td><div class="dict-item-label" style="padding-left:' +
-        (row.depth * 18) + 'px">' + (row.depth ? '<span class="dict-tree-branch">↳</span>' : '') +
+        ((state.view === 'tree' ? row.depth : 0) * 18) + 'px">' + (state.view === 'tree' && row.depth ? '<span class="dict-tree-branch">↳</span>' : '') +
         '<span class="dict-value">' + esc(item.v) + '</span></div></td><td><strong>' + esc(item.zh || '—') +
         '</strong></td><td><span class="dict-secondary">' + esc(item.en || '—') + '</span></td><td><span class="dict-secondary">' +
         esc(row.parentName) + '</span></td><td><span class="dict-sort">' + Number(item.sort || 0) + '</span></td><td>' +
@@ -199,8 +199,8 @@
       esc(state.itemQuery) + '" placeholder="搜索编码、中文、英文或上级项…"><select class="input" id="dictItemStatus">' +
       '<option value="all">全部状态</option><option value="on" ' + (state.itemStatus === 'on' ? 'selected' : '') +
       '>启用</option><option value="off" ' + (state.itemStatus === 'off' ? 'selected' : '') + '>停用</option></select></div>' +
-      '<div class="dict-item-actions"><button type="button" class="btn btn-sm" data-action="set-view" data-view="table">列表视图</button>' +
-      (dictionary.type === 'tree' ? '<button type="button" class="btn btn-sm" data-action="add-child">＋ 添加子级</button>' : '') +
+      '<div class="dict-item-actions"><button type="button" class="btn btn-sm ' + (state.view === 'list' ? 'active' : '') + '" data-action="set-view" data-view="list">列表视图</button>' +
+      (dictionary.type === 'tree' ? '<button type="button" class="btn btn-sm ' + (state.view === 'tree' ? 'active' : '') + '" data-action="set-view" data-view="tree">树形视图</button><button type="button" class="btn btn-sm" data-action="add-child">＋ 添加子级</button>' : '') +
       '<button type="button" class="btn btn-sm btn-p" data-action="add-item">＋ 新增字典项</button></div></div>' +
       '<div class="dict-bulkbar" id="dictBulkBar" style="display:' + (state.selectedPaths.length ? 'flex' : 'none') +
       '"><span>已选择 <b id="dictSelectedCount">' + state.selectedPaths.length + '</b> 项</span>' +
@@ -544,7 +544,7 @@
     const control = event.target.closest('[data-action]');
     if (!control) return;
     const action = control.dataset.action, path = control.dataset.path, dictionary = selectedDictionary();
-    if (action === 'select-dict') { state.selectedId = control.dataset.id; state.activeTab = 'items'; state.selectedPaths = []; refresh(); }
+    if (action === 'select-dict') { state.selectedId = control.dataset.id; state.activeTab = 'items'; state.selectedPaths = []; state.view = selectedDictionary()?.type === 'tree' ? 'tree' : 'list'; refresh(); }
     else if (action === 'new-dict') openDictionaryForm(null);
     else if (action === 'edit-dict') openDictionaryForm(dictionary && dictionary.id);
     else if (action === 'delete-dict') deleteDictionary();
