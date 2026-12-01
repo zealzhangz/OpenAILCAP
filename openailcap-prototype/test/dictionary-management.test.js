@@ -98,7 +98,7 @@ test('dictionary page exposes CRUD, reference, version, import and export contro
   readCache = await read('public/js/modules/dictionary-management.js');
   const { api } = setup({ dicts: [{ id: 'd1', code: 'status', name: '状态', type: 'list', items: [{ v: 'open', zh: '打开' }] }] });
   const html = api.render();
-  for (const token of ['字典资源库', '字典项维护', '引用关系', '版本记录', 'new-dict', 'import-dicts', 'export-all', 'delete-item']) {
+  for (const token of ['字典资源库', '字典项维护', '引用关系', '版本记录', 'new-dict', 'import-dicts', 'export-all', 'delete-item', 'toggle-item']) {
     assert.ok(html.includes(token), 'missing dictionary UI control: ' + token);
   }
 });

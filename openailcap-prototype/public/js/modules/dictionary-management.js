@@ -186,7 +186,8 @@
         statusTag(item.status) + (item.isDefault ? '<span class="tag tag-blue">默认</span>' : '') +
         '</td><td><div class="dict-row-actions"><button type="button" data-action="move-item" data-path="' + esc(path) +
         '" data-direction="-1" title="上移">↑</button><button type="button" data-action="move-item" data-path="' + esc(path) +
-        '" data-direction="1" title="下移">↓</button><button type="button" data-action="edit-item" data-path="' + esc(path) +
+        '" data-direction="1" title="下移">↓</button><button type="button" data-action="toggle-item" data-path="' + esc(path) +
+        '">' + (item.status === 'off' ? '启用' : '停用') + '</button><button type="button" data-action="edit-item" data-path="' + esc(path) +
         '">编辑</button><button type="button" class="danger" data-action="delete-item" data-path="' + esc(path) +
         '">删除</button></div></td></tr>';
     }).join('');
