@@ -101,4 +101,8 @@ test('dictionary page exposes CRUD, reference, version, import and export contro
   for (const token of ['字典资源库', '字典项维护', '引用关系', '版本记录', 'new-dict', 'import-dicts', 'export-all', 'delete-item', 'toggle-item']) {
     assert.ok(html.includes(token), 'missing dictionary UI control: ' + token);
   }
+  const treeStore = setup({ dicts: [{ id: 'tree1', code: 'org_tree', name: '组织层级', type: 'tree', items: [{ v: 'root', zh: '总部', children: [{ v: 'branch', zh: '分部' }] }] }] });
+  const treeHtml = treeStore.api.render();
+  assert.ok(treeHtml.includes('data-view="tree"'));
+  assert.ok(treeHtml.includes('data-view="list"'));
 });

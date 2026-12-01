@@ -115,7 +115,7 @@
     return errors;
   };
 
-  const toAppSpec = () => ensure().filter(dictionary => dictionary.status !== 'off').map(dictionary => {
+  const toAppSpec = (includeDisabled = false) => ensure().filter(dictionary => includeDisabled || dictionary.status !== 'off').map(dictionary => {
     const mapItems = items => (items || []).filter(item => item.status !== 'off').map(item => ({
       value: item.v,
       labels: { 'zh-CN': item.zh || item.en || String(item.v), 'en-US': item.en || item.zh || String(item.v) },
@@ -267,12 +267,14 @@
 
   const render = () => {
     const list = ensure();
+    const current = selectedDictionary();
+    if (current && current.type !== 'tree') state.view = 'list';
     return '<div class="dict-workspace" id="dictWorkspace"><div class="dict-page-heading"><div>' +
       '<div class="dict-eyebrow">PLATFORM CONFIGURATION / DATA DICTIONARY</div><h2>数据字典</h2>' +
       '<p>统一维护业务枚举、层级选项与多语言标签，为数据模型和表单提供可复用的数据标准</p></div>' +
       '<div class="dict-page-actions"><button type="button" class="btn" data-action="import-dicts">导入 JSON</button>' +
       '<button type="button" class="btn" data-action="export-all">导出全部</button><button type="button" class="btn btn-p" data-action="new-dict">＋ 新建字典</button></div></div>' +
-      renderOverview(list) + '<div class="dict-shell">' + renderSidebar(list) + renderMain(selectedDictionary()) + '</div>' +
+      renderOverview(list) + '<div class="dict-shell">' + renderSidebar(list) + renderMain(current) + '</div>' +
       '<div class="dict-footnote"><span class="dict-live-dot"></span>交互式原型 · 数据保存在当前浏览器 localStorage，不代表生产字典服务</div></div>';
   };
 
@@ -364,7 +366,7 @@
       .filter(row => !excluded.has(row.path)).map(row => ({ v: row.path, l: '— '.repeat(row.depth) + (row.item.zh || row.item.en || row.item.v) })));
     const fields = [
       { key: 'v', label: '字典值', req: true, ph: '例如：approved', help: '作为表单提交值和业务逻辑判断值，保存后不应随意变更' },
-      { key: 'zh', label: '中文标签', req: true, ph: '例如：已审批' }, { key: 'en', label: '英文标签', ph: '例如：Approved' },
+      { key: 'zh', label: '中文标签', ph: '例如：已审批' }, { key: 'en', label: '英文标签', ph: '例如：Approved', help: '中文或英文至少填写一项' },
       { key: 'sort', label: '排序号', type: 'number' },
       { key: 'status', label: '状态', type: 'select', options: [{ v: 'on', l: '启用' }, { v: 'off', l: '停用' }] },
       { key: 'isDefault', label: '设为默认项', type: 'switch', help: '同一字典仅允许一个默认项' }
@@ -474,7 +476,7 @@
   const exportDictionary = () => {
     const dictionary = selectedDictionary();
     if (!dictionary) return;
-    downloadJson(dictionary.code + '.json', { schemaVersion: '1.1.0', dictionaries: toAppSpec().filter(item => item.id === dictionary.id) });
+    downloadJson(dictionary.code + '.json', { schemaVersion: '1.1.0', dictionaries: toAppSpec(true).filter(item => item.id === dictionary.id) });
     UI.toast('已导出当前字典的 AppSpec 1.1.0 快照');
   };
   const exportAll = () => {
@@ -500,6 +502,7 @@
       catch (error) { return UI.toast('JSON 格式错误：' + error.message, 'warn'); }
       const incoming = Array.isArray(parsed) ? parsed : Array.isArray(parsed.dictionaries) ? parsed.dictionaries :
         Array.isArray(parsed.dicts) ? parsed.dicts : [parsed];
+      if (!parsed || typeof parsed !== 'object') return UI.toast('JSON 根节点必须是对象或数组', 'warn');
       if (!incoming.length) return UI.toast('没有可导入的字典', 'warn');
       const list = dictionaries();
       const pending = incoming.map(raw => ({

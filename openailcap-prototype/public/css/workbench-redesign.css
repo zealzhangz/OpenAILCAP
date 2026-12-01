@@ -249,3 +249,4 @@ button,input,select,textarea { font:inherit; }
   .dict-panel { padding:12px; }
   .dict-tabs { padding:0 12px; gap:13px; }
 }
+.dict-item-actions .btn.active { border-color:#cbdfe1; background:#edf5f5; color:var(--primary); font-weight:700; }
